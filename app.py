@@ -1422,8 +1422,9 @@ def db_request(method, params=None, payload=None, table="users"):
         headers["Authorization"] = f"Bearer {SUPABASE_KEY}"
     try:
         return requests.request(method, url, headers=headers, params=params, json=payload, timeout=15)
-    except requests.RequestException:
-        raise RuntimeError("Could not reach the account database. Please try again in a moment.")
+    except requests.RequestException as error:
+        reason = type(error).__name__
+        raise RuntimeError(f"Could not reach the account database ({reason}). Please try again in a moment.")
 
 
 def _db_error(response, fallback):
