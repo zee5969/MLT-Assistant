@@ -1227,7 +1227,7 @@ def get_ai_response(conversation):
     If a service or model fails, the next one is tried automatically."""
     messages = [{"role": "system", "content": SYSTEM_PROMPT}, *conversation]
     attempts = []
-    if IS_PAID and get_secret("OPENAI_API_KEY"):
+    if LIMITS_ACTIVE and IS_PAID and get_secret("OPENAI_API_KEY"):
         attempts.append(("OpenAI", PROVIDERS["OpenAI"]["model"]))
     groq_models = [
         st.session_state.get("good_groq_model"),  # the one that worked last time
@@ -1270,8 +1270,7 @@ def submit_user_message(message):
         st.session_state.messages.append({"role": "assistant", "content": answer})
         if LIMITS_ACTIVE and not IS_PAID and USER:
             add_usage(USER)
-        if USER:
-            save_current_chat(USER)
+        save_current_chat(USER or GUEST)
     except Exception as error:
         # Avoid showing tracebacks or API credentials in the public interface.
         # Saved (not shown here) because the page reruns right after this and would hide it.
@@ -1357,7 +1356,11 @@ def render_feedback(index):
 # Without them the app stays open for everyone, exactly as before.
 SUPABASE_URL = str(get_secret("SUPABASE_URL") or "").strip().strip("\"'").strip()
 SUPABASE_KEY = str(get_secret("SUPABASE_SERVICE_KEY") or "").strip().strip("\"'").strip()
-AUTH_ENABLED = bool(SUPABASE_URL and SUPABASE_KEY)
+# Sign-in / create-account is OFF by default: anyone who opens the link can use the app at once.
+# To switch it back on later, add  REQUIRE_LOGIN = "true"  to Streamlit Secrets.
+REQUIRE_LOGIN = str(get_secret("REQUIRE_LOGIN") or "").strip().lower() in ("1", "true", "yes", "on")
+AUTH_ENABLED = bool(SUPABASE_URL and SUPABASE_KEY and REQUIRE_LOGIN)
+GUEST = {"email": "guest"}  # chats of visitors without an account stay in this browser visit only
 LIMITS_ACTIVE = AUTH_ENABLED
 
 try:
@@ -1883,6 +1886,9 @@ def init_chats(user):
     st.session_state.chat_store = {}
     st.session_state.current_chat = None
     st.session_state.chat_db_ok = True
+    if not AUTH_ENABLED:
+        st.session_state.chat_db_ok = False  # visitors without an account: chats kept for this visit only
+        return
     try:
         st.session_state.chat_list = db_list_chats(user["email"])
     except RuntimeError:
@@ -2285,8 +2291,7 @@ if AUTH_ENABLED:
 USER = current_user()
 if AUTH_ENABLED:
     sync_cookie()
-if USER:
-    init_chats(USER)
+init_chats(USER or GUEST)
 IS_ADMIN = bool(USER and USER["email"] in email_list("ADMIN_EMAILS"))
 IS_PAID = (not LIMITS_ACTIVE) or IS_ADMIN or bool(
     USER
@@ -2502,7 +2507,7 @@ with st.sidebar:
     )
     st.markdown("---")
     st.button("＋ New chat", key="new_chat_btn", on_click=new_chat, use_container_width=True)
-    if USER:
+    if True:
         st.markdown("### Recent chats")
         recent_chats = st.session_state.get("chat_list", [])
         if recent_chats:
