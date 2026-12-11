@@ -1406,6 +1406,8 @@ def supabase_base_url():
         match = re.search(r"/project/([a-z0-9]+)", parts.path)
         if match:
             return f"https://{match.group(1)}.supabase.co"
+    if host and "." not in host and host != "localhost":
+        host = f"{host}.supabase.co"  # only the project id was pasted
     return f"{parts.scheme}://{host}"
 
 
