@@ -999,6 +999,37 @@ st.markdown(
     }
     .recent-empty { color: #9FB4C6 !important; font-size: 12px; margin: 2px 0 8px 2px; }
 
+    /* About page */
+    .about-lead { color: #263442 !important; font-size: 16px; line-height: 1.75; max-width: 900px; margin: 4px 0 18px 0; }
+    .feature-card {
+        background: #FFFFFF; border: 1px solid #D8E1E8; border-radius: 16px;
+        padding: 18px 18px 16px 18px; min-height: 168px; box-shadow: 0 4px 14px rgba(16,36,58,.045);
+    }
+    .feature-card .fc-icon {
+        width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center;
+        justify-content: center; font-size: 20px; background: #E0F4F1; margin-bottom: 12px;
+    }
+    .feature-card .fc-title { color: #10243A !important; font-family: 'Manrope', sans-serif; font-weight: 800; font-size: 15.5px; margin-bottom: 6px; }
+    .feature-card .fc-text { color: #526273 !important; font-size: 13px; line-height: 1.6; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px 0; }
+    .chip {
+        display: inline-block; padding: 6px 14px; border-radius: 999px; background: #EAF2F8;
+        border: 1px solid #C5D8E6; color: #10243A !important; font-size: 12.5px; font-weight: 600;
+    }
+    .about-list li { color: #263442 !important; font-size: 14px; line-height: 1.7; margin-bottom: 4px; }
+    .dev-card {
+        display: flex; align-items: center; gap: 18px; background: linear-gradient(120deg, #10243A 0%, #174D68 60%, #0D817D 100%);
+        border-radius: 20px; padding: 22px 26px; margin: 8px 0 12px 0; box-shadow: 0 12px 30px rgba(16,36,58,.14);
+    }
+    .dev-card .dev-avatar {
+        width: 62px; height: 62px; flex: 0 0 62px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+        background: linear-gradient(135deg, #18A999, #176B87); color: #FFFFFF !important; font-weight: 800; font-size: 26px;
+        border: 2px solid rgba(255,255,255,.35);
+    }
+    .dev-card .dev-name { color: #FFFFFF !important; font-family: 'Manrope', sans-serif; font-weight: 800; font-size: 20px; }
+    .dev-card .dev-role { color: #C8F1EB !important; font-size: 13.5px; margin-top: 3px; }
+    .dev-card .dev-note { color: #E3EEF4 !important; font-size: 13px; margin-top: 8px; line-height: 1.55; }
+
     /* The invisible "stay signed in" script takes no space. */
     [data-testid="stHtml"]:has(script),
     [data-testid="stElementContainer"]:has([data-testid="stHtml"] script) {
@@ -2733,41 +2764,68 @@ elif page == "Admin Dashboard" and IS_ADMIN:
 else:
     st.markdown('<div class="section-heading">About this project</div>', unsafe_allow_html=True)
     st.markdown(
-        '<div class="section-subtitle">The purpose, creator, and scope of the MLT Medical AI Assistant.</div>',
+        '<div class="section-subtitle">An AI-powered study assistant for Medical Laboratory Technology.</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        '<div class="about-lead">MLT Medical AI Assistant is a web application that helps Medical Laboratory '
+        "Technology students revise laboratory science, understand diagnostic tests and practise for examinations. "
+        "It combines large-language-model technology with a subject-focused, safety-aware design, and was built "
+        "end to end by a student developer: interface, prompt design, safeguards and deployment.</div>",
+        unsafe_allow_html=True,
+    )
+
+    st.markdown("#### Key features")
+    features = [
+        ("🧪", "Subject-focused AI tutor",
+         "Clear answers across hematology, microbiology, clinical chemistry, serology, histopathology and molecular diagnostics, in student-friendly language."),
+        ("📝", "Exam practice",
+         "Creates MCQs with the correct answer and a short reason, viva questions and quick revision notes on request."),
+        ("📄", "Laboratory result explainer",
+         "Gives educational explanations of report values, always relying on the reference interval printed on the user's own report."),
+        ("🛡️", "Safety by design",
+         "Never diagnoses or prescribes, warns about emergency signs and reminds users not to share personal identifiers."),
+        ("💬", "Saved conversations",
+         "A recent-chats list lets learners return to earlier study sessions and continue where they stopped."),
+        ("🌐", "Multilingual replies",
+         "Answers in the language the learner writes in, including English, Urdu and Roman Urdu."),
+    ]
+    for row_start in range(0, len(features), 3):
+        for col, (icon, title, text) in zip(st.columns(3), features[row_start:row_start + 3]):
+            with col:
+                st.markdown(
+                    f'<div class="feature-card"><div class="fc-icon">{icon}</div>'
+                    f'<div class="fc-title">{html.escape(title)}</div>'
+                    f'<div class="fc-text">{html.escape(text)}</div></div>',
+                    unsafe_allow_html=True,
+                )
+        st.markdown("")
+
+    st.markdown("#### How it is built")
+    chips = [
+        "Python", "Streamlit", "Large language models (Groq API)", "OpenAI API (optional)",
+        "Prompt engineering", "REST APIs", "Supabase / PostgreSQL (optional)", "Custom CSS design system",
+    ]
+    st.markdown(
+        '<div class="chip-row">' + "".join(f'<span class="chip">{html.escape(c)}</span>' for c in chips) + "</div>",
         unsafe_allow_html=True,
     )
     st.markdown(
         """
-        <div class="info-card">
-            <div class="card-label">PROJECT</div>
-            <div class="card-value">MLT Medical AI Assistant</div>
-            <div class="card-note">An AI-powered educational companion for Medical Laboratory Technology.</div>
-        </div>
+        <ul class="about-list">
+            <li><strong>AI layer:</strong> a structured system prompt defines the subject scope, answer style and medical-safety rules; requests fall back automatically between models for reliability.</li>
+            <li><strong>Interface:</strong> a responsive, high-contrast clinical design with a workspace for chat, a result explainer and conversation history.</li>
+            <li><strong>Optional account module</strong> (available in the code, switched off on this public demo): scrypt password hashing, signed session tokens, login lockout, daily usage quotas, an admin dashboard and a payment-approval workflow.</li>
+        </ul>
         """,
         unsafe_allow_html=True,
     )
-    st.markdown("### Created by Zeeshan Ali")
+
+    st.markdown("#### Responsible use")
     st.write(
-        "Zeeshan Ali is a Medical Laboratory Technology student and AI enthusiast. "
-        "He developed this project to bring together MLT learning and artificial "
-        "intelligence in a simple, accessible study assistant."
-    )
-    st.markdown("### What it is designed to support")
-    st.markdown(
-        """
-        - Understanding laboratory tests and their principles
-        - Learning core MLT subjects
-        - Preparing revision notes, MCQs, and viva questions
-        - Explaining laboratory terminology and techniques
-        - Understanding laboratory results for educational purposes
-        """
-    )
-    st.markdown("### Important limitation")
-    st.write(
-        "This project is an educational tool. It is not a medical device, "
-        "clinical laboratory information system, or substitute for a qualified "
-        "healthcare professional. It does not independently verify laboratory "
-        "results or provide a diagnosis."
+        "This project is an educational tool. It is not a medical device, a clinical laboratory information "
+        "system, or a substitute for a qualified healthcare professional. It does not independently verify "
+        "laboratory results or provide a diagnosis."
     )
     st.markdown(
         """
@@ -2779,3 +2837,24 @@ else:
         """,
         unsafe_allow_html=True,
     )
+
+    st.markdown("#### Developer")
+    st.markdown(
+        '<div class="dev-card"><div class="dev-avatar">Z</div><div>'
+        '<div class="dev-name">Zeeshan Ali</div>'
+        '<div class="dev-role">Medical Laboratory Technology student · AI &amp; healthcare technology enthusiast</div>'
+        '<div class="dev-note">Built this project to bring laboratory science and artificial intelligence together '
+        "in a simple, accessible study assistant.</div></div></div>",
+        unsafe_allow_html=True,
+    )
+    contact_links = []
+    if str(get_secret("LINKEDIN_URL") or "").strip():
+        contact_links.append(("LinkedIn", str(get_secret("LINKEDIN_URL")).strip()))
+    if str(get_secret("GITHUB_URL") or "").strip():
+        contact_links.append(("GitHub", str(get_secret("GITHUB_URL")).strip()))
+    if str(get_secret("CONTACT_EMAIL") or "").strip():
+        contact_links.append(("Email", "mailto:" + str(get_secret("CONTACT_EMAIL")).strip()))
+    if contact_links:
+        for col, (label, url) in zip(st.columns(max(len(contact_links), 3)), contact_links):
+            with col:
+                st.link_button(label, url, use_container_width=True)
