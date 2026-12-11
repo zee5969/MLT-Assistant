@@ -1030,6 +1030,52 @@ st.markdown(
     .dev-card .dev-role { color: #C8F1EB !important; font-size: 13.5px; margin-top: 3px; }
     .dev-card .dev-note { color: #E3EEF4 !important; font-size: 13px; margin-top: 8px; line-height: 1.55; }
 
+    /* Wider screens: keep the content to a comfortable reading width. */
+    [data-testid="stMainBlockContainer"], .block-container {
+        max-width: 1180px !important;
+        padding-top: 2.2rem !important;
+    }
+    [data-testid="stBottomBlockContainer"] { max-width: 1180px !important; margin: 0 auto !important; }
+
+    /* Slim header once a chat has started. */
+    .topbar {
+        display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+        padding: 4px 2px 12px 2px; margin-bottom: 8px; border-bottom: 1px solid #D8E1E8;
+    }
+    .topbar-title { color: #10243A !important; font-family: 'Manrope', sans-serif; font-weight: 800; font-size: 20px; }
+    .topbar-sub { color: #526273 !important; font-size: 12.5px; }
+
+    /* Study mode label and selector. */
+    .mode-label { color: #0D9488 !important; font-size: 11.5px; font-weight: 800; letter-spacing: .12em; margin: 4px 0 6px 2px; }
+    [data-testid="stButtonGroup"] button { font-weight: 600 !important; }
+    [data-testid="stButtonGroup"] button p { color: #263442 !important; }
+    [data-testid="stButtonGroup"] button[aria-checked="true"],
+    [data-testid="stButtonGroup"] button[aria-pressed="true"],
+    [data-testid="stButtonGroup"] button[data-testid="stBaseButton-segmented_controlActive"] {
+        background: #0D9488 !important; border-color: #0D9488 !important;
+    }
+    [data-testid="stButtonGroup"] button[aria-checked="true"] p,
+    [data-testid="stButtonGroup"] button[aria-pressed="true"] p,
+    [data-testid="stButtonGroup"] button[data-testid="stBaseButton-segmented_controlActive"] p {
+        color: #FFFFFF !important;
+    }
+
+    /* Topic cards on the welcome screen. */
+    .stApp [data-testid="stMain"] [class*="st-key-starter_"] button {
+        min-height: 72px !important; border-radius: 16px !important; background: #FFFFFF !important;
+        border: 1px solid #D8E1E8 !important; box-shadow: 0 4px 14px rgba(16,36,58,.045) !important;
+        justify-content: flex-start !important; text-align: left !important; padding: 14px 16px !important;
+    }
+    .stApp [data-testid="stMain"] [class*="st-key-starter_"] button:hover {
+        border-color: #0D9488 !important; background: #F0FBF9 !important; transform: translateY(-1px);
+        box-shadow: 0 8px 20px rgba(13,148,136,.12) !important;
+    }
+    .stApp [data-testid="stMain"] [class*="st-key-starter_"] button p {
+        font-size: 14.5px !important; font-weight: 700 !important; text-align: left !important; color: #10243A !important;
+    }
+    .thinking { color: #526273 !important; font-size: 13.5px; padding: 4px 0; }
+    .stApp [data-testid="stMain"] .st-key-download_chat button { min-height: 36px !important; font-size: 13px !important; }
+
     /* The invisible "stay signed in" script takes no space. */
     [data-testid="stHtml"]:has(script),
     [data-testid="stElementContainer"]:has([data-testid="stHtml"] script) {
@@ -1212,51 +1258,80 @@ if "feedback_sent" not in st.session_state:
 # =========================================================
 # AI CLIENTS & RESPONSE
 # =========================================================
-def _call_openai(model, messages):
+STUDY_MODES = {
+    "Quick answer": "",
+    "Detailed explanation": (
+        "\nSTUDY MODE: DETAILED EXPLANATION. If the user asks about a topic, give a complete, well-structured "
+        "explanation (principle, method or procedure, interpretation, common errors and clinical significance where "
+        "relevant) with short headings and bullet points. This overrides the short-answer rule. If the message is only "
+        "a greeting or not a study request, just reply normally."
+    ),
+    "MCQ practice": (
+        "\nSTUDY MODE: MCQ PRACTICE. If the user names a topic, create exam-style MCQs on it (5 unless a number is "
+        "given): four options A to D each, then an answer key with a one-line reason for every question. If the message "
+        "is only a greeting or not a study request, just reply normally."
+    ),
+    "Viva questions": (
+        "\nSTUDY MODE: VIVA PRACTICE. If the user names a topic, give 8 likely viva questions with short model answers, "
+        "from easy to difficult. If the message is only a greeting or not a study request, just reply normally."
+    ),
+    "Revision notes": (
+        "\nSTUDY MODE: REVISION NOTES. If the user names a topic, write concise revision notes: key points, a small table "
+        "where useful, and a short mnemonic if one helps. If the message is only a greeting or not a study request, "
+        "just reply normally."
+    ),
+}
+DEFAULT_MODE = "Quick answer"
+
+
+def _stream_openai(model, messages):
     api_key = get_secret("OPENAI_API_KEY")
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY is not configured.")
     from openai import OpenAI  # imported here so Groq still works without it
 
     client = OpenAI(api_key=api_key)
-    response = client.chat.completions.create(
-        model=model,
-        messages=messages,
-        max_completion_tokens=4000,
+    stream = client.chat.completions.create(
+        model=model, messages=messages, max_completion_tokens=4000, stream=True
     )
-    return response.choices[0].message.content
+    for chunk in stream:
+        try:
+            piece = chunk.choices[0].delta.content
+        except Exception:
+            piece = None
+        if piece:
+            yield piece
 
 
-def _call_groq(model, messages):
+def _stream_groq(model, messages):
     api_key = get_secret("GROQ_API_KEY")
     if not api_key:
         raise RuntimeError("GROQ_API_KEY is not configured. Add it to Streamlit Secrets.")
     client = Groq(api_key=api_key)
+    options = dict(
+        model=model, messages=messages, temperature=0.4,
+        max_tokens=3000 if "gpt-oss" in model else 2000, stream=True,
+    )
     if "gpt-oss" in model:
         try:
-            response = client.chat.completions.create(
-                model=model,
-                messages=messages,
-                temperature=0.4,
-                max_tokens=3000,
-                extra_body={"reasoning_effort": "low"},
-            )
-            return response.choices[0].message.content
+            stream = client.chat.completions.create(**options, extra_body={"reasoning_effort": "low"})
         except Exception:
-            pass  # try once more without the extra option
-    response = client.chat.completions.create(
-        model=model,
-        messages=messages,
-        temperature=0.4,
-        max_tokens=3000 if "gpt-oss" in model else 1800,
-    )
-    return response.choices[0].message.content
+            stream = client.chat.completions.create(**options)
+    else:
+        stream = client.chat.completions.create(**options)
+    for chunk in stream:
+        try:
+            piece = chunk.choices[0].delta.content
+        except Exception:
+            piece = None
+        if piece:
+            yield piece
 
 
-def get_ai_response(conversation):
-    """Get a reply. Paid members use OpenAI when a key exists; otherwise Groq.
-    If a service or model fails, the next one is tried automatically."""
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}, *conversation]
+def stream_ai_response(conversation, mode=DEFAULT_MODE):
+    """Yield the reply piece by piece. If a service or model fails, the next one is tried."""
+    system_prompt = SYSTEM_PROMPT + STUDY_MODES.get(mode or DEFAULT_MODE, "")
+    messages = [{"role": "system", "content": system_prompt}, *conversation]
     attempts = []
     if LIMITS_ACTIVE and IS_PAID and get_secret("OPENAI_API_KEY"):
         attempts.append(("OpenAI", PROVIDERS["OpenAI"]["model"]))
@@ -1273,39 +1348,77 @@ def get_ai_response(conversation):
 
     errors = []
     for provider, model in attempts:
+        got_text = False
         try:
-            text = _call_openai(model, messages) if provider == "OpenAI" else _call_groq(model, messages)
-            if text and text.strip():
+            source = _stream_openai(model, messages) if provider == "OpenAI" else _stream_groq(model, messages)
+            for piece in source:
+                got_text = True
+                yield piece
+            if got_text:
                 st.session_state.provider = provider
                 if provider == "Groq":
                     st.session_state.good_groq_model = model
-                return text
+                return
             errors.append(f"{provider} {model}: empty answer")
         except Exception as error:
+            if got_text:
+                return  # keep the part that was already shown
             errors.append(f"{provider} {model}: {str(error)[:160]}")
     raise RuntimeError(" | ".join(errors) or "No AI service is available.")
 
 
 def submit_user_message(message):
-    """Add a user message, request a reply, and preserve chat history."""
+    """Add the user's message; the reply is streamed on the next draw of the chat page."""
     clean_message = message.strip()
-    if not clean_message:
-        return
-    if BLOCKED:
+    if not clean_message or BLOCKED:
         return
     st.session_state.messages.append({"role": "user", "content": clean_message})
     st.session_state.last_error = None
-    try:
-        with st.spinner("Preparing an MLT-focused response..."):
-            answer = get_ai_response(st.session_state.messages)
-        st.session_state.messages.append({"role": "assistant", "content": answer})
+    st.session_state.awaiting_reply = True
+
+
+def _clear_thinking(source, placeholder):
+    first = True
+    for piece in source:
+        if first:
+            placeholder.empty()
+            first = False
+        yield piece
+
+
+def stream_pending_reply():
+    """Show the assistant's reply as it is written, then save it."""
+    mode = st.session_state.get("study_mode") or DEFAULT_MODE
+    answer = None
+    with st.chat_message("assistant"):
+        thinking = st.empty()
+        thinking.markdown('<div class="thinking">Thinking…</div>', unsafe_allow_html=True)
+        try:
+            answer = st.write_stream(
+                _clear_thinking(stream_ai_response(st.session_state.messages, mode), thinking)
+            )
+        except Exception as error:
+            thinking.empty()
+            st.session_state.last_error = str(error)
+    st.session_state.awaiting_reply = False
+    if answer and str(answer).strip():
+        st.session_state.messages.append({"role": "assistant", "content": str(answer)})
         if LIMITS_ACTIVE and not IS_PAID and USER:
             add_usage(USER)
         save_current_chat(USER or GUEST)
-    except Exception as error:
-        # Avoid showing tracebacks or API credentials in the public interface.
-        # Saved (not shown here) because the page reruns right after this and would hide it.
-        st.session_state.last_error = str(error)
+    elif not st.session_state.get("last_error"):
+        st.session_state.last_error = "The assistant returned an empty answer."
+    st.rerun()
+
+
+def chat_as_markdown(messages):
+    lines = ["# MLT Medical AI Assistant: chat notes", ""]
+    for m in messages:
+        who = "You" if m["role"] == "user" else "Assistant"
+        lines += [f"## {who}", "", m["content"], ""]
+    lines.append("---")
+    lines.append("Educational use only. Verify important information with your textbooks and teachers.")
+    return "\n".join(lines)
 
 
 # =========================================================
@@ -1960,6 +2073,7 @@ def save_current_chat(user):
 
 
 def new_chat():
+    st.session_state.awaiting_reply = False
     st.session_state.messages = []
     st.session_state.current_chat = None
     st.session_state.pending_prompt = None
@@ -1969,6 +2083,7 @@ def new_chat():
 
 
 def open_chat(chat_id):
+    st.session_state.awaiting_reply = False
     messages = st.session_state.get("chat_store", {}).get(chat_id)
     if messages is None and isinstance(chat_id, int):
         try:
@@ -2334,8 +2449,19 @@ IS_PAID = (not LIMITS_ACTIVE) or IS_ADMIN or bool(
 BLOCKED = bool(LIMITS_ACTIVE and not IS_PAID and USER and get_usage(USER) >= FREE_LIMIT)
 
 
-def render_hero():
-    """Top banner shown on every page."""
+def render_hero(compact=False):
+    """Top banner. Full on the welcome screen, slim once a conversation has started."""
+    if compact:
+        st.markdown(
+            """
+            <div class="topbar">
+                <div class="topbar-title">MLT Medical AI Assistant</div>
+                <div class="topbar-sub">Medical Laboratory Technology study assistant</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        return
     st.markdown(
         """
         <div class="hero">
@@ -2591,7 +2717,7 @@ with st.sidebar:
 # =========================================================
 # MAIN HEADER
 # =========================================================
-render_hero()
+render_hero(compact=(page == "AI Assistant" and bool(st.session_state.messages)))
 
 if BLOCKED or st.session_state.pop("show_plans", False):
     show_paywall()
@@ -2599,54 +2725,79 @@ if BLOCKED or st.session_state.pop("show_plans", False):
 # =========================================================
 # PAGE: AI ASSISTANT
 # =========================================================
+STARTERS = [
+    ("🩸", "Complete blood count", "Explain the complete blood count (CBC), its parameters, and clinical significance in simple MLT student language."),
+    ("🧫", "Gram staining", "Explain Gram staining: principle, reagents, procedure, results, and common errors."),
+    ("🧪", "Liver function tests", "Explain liver function tests (LFTs), their components, and clinical significance in a clear table."),
+    ("🧬", "PCR basics", "Explain PCR: principle, steps, components, applications, and common sources of error."),
+    ("🛡️", "ELISA", "Explain the principle of ELISA, its types, steps and common sources of error."),
+    ("🦠", "Malaria diagnosis", "Explain the life cycle of Plasmodium and how malaria is diagnosed in the laboratory."),
+    ("🅰️", "Blood grouping", "Explain ABO and Rh blood grouping and the principle of cross-matching."),
+    ("📋", "Quality control", "Explain internal quality control in the clinical laboratory, including Levey-Jennings charts and Westgard rules."),
+]
+
+
+def render_mode_selector():
+    st.markdown('<div class="mode-label">STUDY MODE</div>', unsafe_allow_html=True)
+    options = list(STUDY_MODES.keys())
+    control = getattr(st, "segmented_control", None)
+    if control is not None:
+        try:
+            control("Study mode", options, default=DEFAULT_MODE, key="study_mode", label_visibility="collapsed")
+            return
+        except Exception:
+            pass
+    st.radio("Study mode", options, horizontal=True, key="study_mode", label_visibility="collapsed")
+
+
 if page == "AI Assistant":
-    st.markdown('<div class="section-heading">Your learning workspace</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="section-subtitle">Ask a question or choose a topic to get started.</div>',
-        unsafe_allow_html=True,
-    )
+    # 1) take in anything the visitor just asked
+    if st.session_state.pending_prompt:
+        prompt_to_send = st.session_state.pending_prompt
+        st.session_state.pending_prompt = None
+        submit_user_message(prompt_to_send)
+    user_input = st.chat_input("Ask about any MLT topic…", disabled=BLOCKED)
+    if user_input:
+        submit_user_message(user_input)
 
-    metric_cols = st.columns(2)
-    cards = [
-        ("CORE FOCUS", "MLT Education", "Laboratory science and diagnostics"),
-        ("STUDY SUPPORT", "Notes & MCQs", "Concepts, revision and exam practice"),
-    ]
-    for col, (label, value, note) in zip(metric_cols, cards):
-        with col:
-            st.markdown(
-                f'<div class="info-card"><div class="card-label">{label}</div>'
-                f'<div class="card-value">{value}</div>'
-                f'<div class="card-note">{note}</div></div>',
-                unsafe_allow_html=True,
-            )
+    has_chat = bool(st.session_state.messages)
 
-    st.markdown("")
-    st.markdown("#### Explore a topic")
-    quick_cols = st.columns(2)
-    quick_prompts = [
-        ("🩸 Hematology", "Explain the complete blood count (CBC), its parameters, and clinical significance in simple MLT student language."),
-        ("🧫 Microbiology", "Explain Gram staining: principle, reagents, procedure, results, and common errors."),
-        ("🧪 Clinical Biochemistry", "Explain liver function tests (LFTs), their components, and clinical significance in a clear table."),
-        ("🧬 Molecular Diagnostics", "Explain PCR: principle, steps, components, applications, and common sources of error."),
-    ]
-    for index, (label, prompt) in enumerate(quick_prompts):
-        with quick_cols[index % 2]:
-            if st.button(label, key=f"quick_{index}", use_container_width=True, disabled=BLOCKED):
-                st.session_state.pending_prompt = prompt
-                st.rerun()
-
-    st.markdown("---")
-    st.markdown("#### Conversation")
-    if not st.session_state.messages:
-        st.info(
-            "Welcome! Ask me about an MLT subject, laboratory test, practical "
-            "technique, viva question, or exam topic."
+    # 2) welcome screen or slim header
+    if not has_chat:
+        st.markdown('<div class="section-heading">What would you like to study today?</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="section-subtitle">Pick a topic below, or type your own question. '
+            "Choose a study mode to change how the answer is written.</div>",
+            unsafe_allow_html=True,
         )
+    render_mode_selector()
+
+    if not has_chat:
+        for row_start in range(0, len(STARTERS), 4):
+            for col, (icon, title, prompt) in zip(st.columns(4), STARTERS[row_start:row_start + 4]):
+                with col:
+                    if st.button(
+                        f"{icon}  {title}",
+                        key=f"starter_{row_start}_{title}",
+                        use_container_width=True,
+                        disabled=BLOCKED,
+                    ):
+                        st.session_state.pending_prompt = prompt
+                        st.rerun()
+        st.caption(
+            "MLT Assistant can make mistakes. Check important information with your textbooks, "
+            "teachers and the reference ranges printed on your own reports."
+        )
+
+    # 3) conversation
     for index, message in enumerate(st.session_state.messages):
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
             if message["role"] == "assistant":
                 render_feedback(index)
+
+    if st.session_state.get("awaiting_reply"):
+        stream_pending_reply()  # ends with st.rerun()
 
     if st.session_state.get("last_error"):
         st.error(
@@ -2654,19 +2805,21 @@ if page == "AI Assistant":
             f"Details: {st.session_state.last_error}"
         )
 
-    if st.session_state.pending_prompt:
-        prompt_to_send = st.session_state.pending_prompt
-        st.session_state.pending_prompt = None
-        submit_user_message(prompt_to_send)
-        st.rerun()
-
-    user_input = st.chat_input(
-        "Write a Message...",
-        disabled=BLOCKED,
-    )
-    if user_input:
-        submit_user_message(user_input)
-        st.rerun()
+    if has_chat:
+        dl_col, _ = st.columns([1.2, 4])
+        with dl_col:
+            st.download_button(
+                "⬇ Save chat as notes",
+                data=chat_as_markdown(st.session_state.messages),
+                file_name="mlt-assistant-notes.md",
+                mime="text/markdown",
+                key="download_chat",
+                use_container_width=True,
+            )
+        st.caption(
+            "MLT Assistant can make mistakes. Check important information with your textbooks, "
+            "teachers and the reference ranges printed on your own reports."
+        )
 
 # =========================================================
 # PAGE: LAB RESULT EXPLAINER
